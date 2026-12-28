@@ -1,52 +1,44 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using MultiSiteIkas.Core.Interfaces;
+using MultiSiteIkas.Core.Services;
 using MultiSiteIkas.Data.Entities;
 using MultiSiteIkas.Data.Interfaces;
 
 namespace MultiSiteIkas.Core.Xml;
 
-public sealed class XmlPullService : IXmlPullService
+public sealed class XmlPullService(
+    IHttpClientFactory httpFactory,
+    IXmlParsingService parser,
+    IXmlSourceRepository xmlSources,
+    IProductRepository products,
+    IProductDiffService diff,
+    ILogger<XmlPullService> logger) : IXmlPullService
 {
-    private readonly IHttpClientFactory _httpFactory;
-    private readonly IXmlParsingService _parser;
-    private readonly IXmlSourceRepository _xmlSources;
-    private readonly IProductRepository _products;
-    private readonly ILogger<XmlPullService> _logger;
-
-    public XmlPullService(
-        IHttpClientFactory httpFactory,
-        IXmlParsingService parser,
-        IXmlSourceRepository xmlSources,
-        IProductRepository products,
-        ILogger<XmlPullService> logger)
-    {
-        _httpFactory = httpFactory;
-        _parser = parser;
-        _xmlSources = xmlSources;
-        _products = products;
-        _logger = logger;
-    }
-
     public async Task<XmlPullResult> PullAsync(long xmlSourceId, CancellationToken ct = default)
     {
         var start = DateTime.UtcNow;
 
-        var source = await _xmlSources.GetByIdAsync(xmlSourceId, ct)
+        var source = await xmlSources.GetByIdAsync(xmlSourceId, ct)
             ?? throw new InvalidOperationException($"XmlSource {xmlSourceId} bulunamadı");
 
-        _logger.LogInformation("XML pull başlatıldı: {Id} ({Name})", source.Id, source.Name);
+        logger.LogInformation("XML pull başlatıldı: {Id} ({Name})", source.Id, source.Name);
 
         try
         {
-            var http = _httpFactory.CreateClient("XmlDownloader");
+            // 1) Diff için upsert ÖNCESİ snapshot
+            var existingList = await products.GetAllByXmlSourceIdAsync(source.Id, ct);
+            var existingBySku = existingList.ToDictionary(p => p.Sku, p => p, StringComparer.Ordinal);
+
+            // 2) XML indir + parse
+            var http = httpFactory.CreateClient("XmlDownloader");
             using var response = await http.GetAsync(source.XmlUrl, ct);
             response.EnsureSuccessStatusCode();
 
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
-            var parsed = await _parser.ParseAsync(stream, ct);
+            var parsed = await parser.ParseAsync(stream, ct);
 
-            _logger.LogInformation("{Count} ürün parse edildi", parsed.Count);
+            logger.LogInformation("{Count} ürün parse edildi", parsed.Count);
 
             var entities = parsed.Select(p => new Product
             {
@@ -71,27 +63,32 @@ public sealed class XmlPullService : IXmlPullService
                 IsDeleted    = false
             }).ToList();
 
-            var upserted = await _products.BulkUpsertAsync(entities, ct);
+            // 3) Upsert — Id'leri topla (diff servisi id'ye ihtiyaç duyuyor)
+            foreach (var e in entities)
+                e.Id = await products.UpsertAsync(e, ct);
 
-            await _xmlSources.UpdateSyncStatusAsync(
+            // 4) Diff + history + event publish
+            await diff.ProcessAsync(source.Id, source.SourceCompanyId, existingBySku, entities, ct);
+
+            await xmlSources.UpdateSyncStatusAsync(
                 source.Id, "Success",
                 DateTime.UtcNow.AddHours(source.SyncFrequencyHours), ct);
 
             var duration = DateTime.UtcNow - start;
-            _logger.LogInformation("XML pull tamamlandı: {Upserted} upsert, {Duration:g}", upserted, duration);
+            logger.LogInformation("XML pull tamamlandı: {Upserted} upsert, {Duration:g}", entities.Count, duration);
 
             return new XmlPullResult
             {
                 XmlSourceId   = xmlSourceId,
                 ProductsFound = parsed.Count,
-                Upserted      = upserted,
+                Upserted      = entities.Count,
                 Duration      = duration
             };
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "XML pull başarısız: source {Id}", xmlSourceId);
-            await _xmlSources.UpdateSyncStatusAsync(source.Id, "Failed", DateTime.UtcNow.AddHours(1), ct);
+            logger.LogError(ex, "XML pull başarısız: source {Id}", xmlSourceId);
+            await xmlSources.UpdateSyncStatusAsync(source.Id, "Failed", DateTime.UtcNow.AddHours(1), ct);
 
             return new XmlPullResult
             {

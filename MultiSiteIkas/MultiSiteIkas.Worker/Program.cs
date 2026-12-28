@@ -4,6 +4,7 @@ using Hangfire.PostgreSql;
 using Serilog;
 using MultiSiteIkas.Core.Caching;
 using MultiSiteIkas.Worker.Infrastructure;
+using MultiSiteIkas.Core.Events;
 using MultiSiteIkas.Core.Ikas;
 using MultiSiteIkas.Core.Interfaces;
 using MultiSiteIkas.Core.Services;
@@ -37,12 +38,16 @@ builder.Services.AddSingleton<ICacheService, MemoryCacheService>();
 // ── Data layer ────────────────────────────────────────────────────────────────
 // Job'lar DB'ye yazar: ürün transferi, log kaydı vb. — repository'lerin tümü gerekli
 builder.Services.AddSingleton<IDbConnectionFactory>(new PostgresConnectionFactory(connectionString));
+builder.Services.AddScoped<IAppUserRepository, AppUserRepository>();
 builder.Services.AddScoped<ICompanyRepository, CompanyRepository>();
 builder.Services.AddScoped<IXmlSourceRepository, XmlSourceRepository>();
 builder.Services.AddScoped<ISiteMappingRepository, SiteMappingRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<IProductHistoryRepository, ProductHistoryRepository>();
 builder.Services.AddScoped<IProductTransferRepository, ProductTransferRepository>();
 builder.Services.AddScoped<ITransferLogRepository, TransferLogRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<INotificationRuleRepository, NotificationRuleRepository>();
 
 // ── Core services ─────────────────────────────────────────────────────────────
 builder.Services.AddScoped<ICategoryFilterService, CategoryFilterService>();
@@ -50,6 +55,14 @@ builder.Services.AddScoped<IPricingService, PricingService>();
 builder.Services.AddScoped<IIkasFieldMapper, IkasFieldMapper>();
 builder.Services.AddScoped<ICategoryResolver, CategoryResolver>();
 builder.Services.AddScoped<ITransferService, TransferService>();
+builder.Services.AddScoped<IProductDiffService, ProductDiffService>();
+
+// ── Domain events (in-process) ────────────────────────────────────────────────
+builder.Services.AddSingleton<IDomainEventPublisher, InProcessDomainEventPublisher>();
+builder.Services.AddScoped<NotificationHandler>();
+builder.Services.AddScoped<IDomainEventHandler<ProductChangedEvent>>(sp => sp.GetRequiredService<NotificationHandler>());
+builder.Services.AddScoped<IDomainEventHandler<ProductDeletedEvent>>(sp => sp.GetRequiredService<NotificationHandler>());
+builder.Services.AddScoped<IDomainEventHandler<TransferFailedEvent>>(sp => sp.GetRequiredService<NotificationHandler>());
 
 // ── HTTP clients ──────────────────────────────────────────────────────────────
 builder.Services.AddHttpClient<IIkasApiService, IkasApiService>(client =>
