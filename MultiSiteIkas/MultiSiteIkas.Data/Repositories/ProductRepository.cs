@@ -34,6 +34,14 @@ public sealed class ProductRepository : IProductRepository
             new { xmlSourceId });
     }
 
+    public async Task<IEnumerable<Product>> GetAllByXmlSourceIdAsync(long xmlSourceId, CancellationToken ct = default)
+    {
+        using var conn = _factory.CreateConnection();
+        return await conn.QueryAsync<Product>(
+            "SELECT * FROM products WHERE xml_source_id = @xmlSourceId",
+            new { xmlSourceId });
+    }
+
     public async Task<IEnumerable<Product>> GetByCategoryAsync(string categoryPath, CancellationToken ct = default)
     {
         using var conn = _factory.CreateConnection();

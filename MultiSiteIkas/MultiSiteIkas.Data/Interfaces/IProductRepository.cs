@@ -11,6 +11,11 @@ public interface IProductRepository
     Task<Product?> GetByIdAsync(long id, CancellationToken ct = default);
     Task<Product?> GetBySkuAsync(string sku, long xmlSourceId, CancellationToken ct = default);
     Task<IEnumerable<Product>> GetByXmlSourceIdAsync(long xmlSourceId, CancellationToken ct = default);
+
+    /// <summary>
+    /// XML pull'da diff için: is_deleted olanlar dahil tüm snapshot.
+    /// </summary>
+    Task<IEnumerable<Product>> GetAllByXmlSourceIdAsync(long xmlSourceId, CancellationToken ct = default);
     Task<IEnumerable<Product>> GetByCategoryAsync(string categoryPath, CancellationToken ct = default);
     Task<IEnumerable<Product>> GetActiveAsync(CancellationToken ct = default);
     Task<(IEnumerable<Product> Items, long TotalCount)> GetPagedAsync(

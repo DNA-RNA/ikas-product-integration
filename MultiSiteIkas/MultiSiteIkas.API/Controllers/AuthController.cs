@@ -37,8 +37,8 @@ public class AuthController(
     [Authorize(Roles = "admin")]
     public async Task<IActionResult> CreateUser([FromBody] CreateUserRequest req, CancellationToken ct)
     {
-        if (req.Role != "admin" && req.Role != "customer")
-            return BadRequest(new { message = "Role 'admin' veya 'customer' olmalıdır" });
+        if (req.Role is not ("admin" or "supplier" or "merchant" or "customer"))
+            return BadRequest(new { message = "Role 'admin', 'supplier', 'merchant' veya 'customer' olmalıdır" });
 
         var existing = await users.GetByUsernameAsync(req.Username, ct);
         if (existing is not null)

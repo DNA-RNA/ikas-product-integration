@@ -2,8 +2,10 @@
 -- Faz 2 — değişim takibi ve alarm altyapısı
 -- Çalıştırmak için: psql -U ranayalcin -d postgres -f 003_history_and_notifications.sql
 
--- 1. app_users.role: 'supplier' de geçerli artık ('admin' | 'supplier' | 'merchant' | 'customer')
---    Mevcut 'customer' satırları olduğu gibi kalır; manuel olarak 'merchant' veya 'supplier'a çevrilebilir.
+-- 1. app_users.role: artık 4 değer kabul edilir — 'admin' | 'supplier' | 'merchant' | 'customer'
+--    'supplier'  → kendi xml_source'larının sahibi (source_company_id üzerinden filtre)
+--    'merchant'  → İkas mağazası sahibi (target_company_id üzerinden filtre)
+--    'customer'  → legacy; mevcut kullanıcılar için korundu, yeni açılmayacak
 --    Enum constraint koymuyoruz: role'ler app katmanında valide ediliyor, veritabanı esnek kalsın.
 
 -- 2. product_history — SKU bazlı alan değişimlerinin audit log'u

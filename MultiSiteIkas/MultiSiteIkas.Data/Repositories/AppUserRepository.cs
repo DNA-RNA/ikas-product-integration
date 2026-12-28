@@ -33,6 +33,17 @@ public sealed class AppUserRepository(IDbConnectionFactory factory) : IAppUserRe
         return await conn.ExecuteScalarAsync<long>(sql, user);
     }
 
+    public async Task<IEnumerable<AppUser>> GetByRoleAsync(string role, long? companyId = null, CancellationToken ct = default)
+    {
+        var where = "role = @role AND is_active = TRUE";
+        if (companyId.HasValue) where += " AND company_id = @companyId";
+
+        using var conn = factory.CreateConnection();
+        return await conn.QueryAsync<AppUser>(
+            $"SELECT * FROM app_users WHERE {where}",
+            new { role, companyId });
+    }
+
     public async Task<bool> UpdateAsync(AppUser user, CancellationToken ct = default)
     {
         const string sql = """
