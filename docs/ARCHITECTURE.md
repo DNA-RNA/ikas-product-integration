@@ -1,7 +1,7 @@
 # MultiSiteIkas — Mimari ve Yol Haritası
 
-> Son güncelleme: 2026-12-27
-> Durum: **Faz 1 ✓ tamamlandı**, **Faz 2 ✓ tamamlandı** (değişim takibi + roller + bildirim). Bu doküman Faz 2+ planıdır.
+> Son güncelleme: 2026-12-28
+> Durum: **Faz 1 ✓**, **Faz 2 ✓** (değişim takibi + roller + bildirim), **Faz 3c (MCP) iskeleti ✓** (stdio + 5 tool + key yönetimi). Sıradaki: Faz 3a (RAG) + HTTP transport.
 
 ---
 
@@ -325,18 +325,20 @@ Hobizubi XML pull, filter/pricing/mapping servisleri, İkas GraphQL transfer, Ha
 - `DashboardController` → supplier case (xml_source + source_company_id üzerinden)
 - DI: API + Worker Program.cs'e event publisher, handler, diff service kaydı
 
-### ⏭ Faz 3c — MCP Server (sıradaki)
+### ✓ Faz 3c — MCP Server (iskelet tamam, stdio + 5 tool)
 
-1. `MultiSiteIkas.McpServer` projesini sln'e ekle, `ModelContextProtocol` NuGet.
-2. Boş stdio host + `ping` tool → Claude Desktop'tan bağlanıp doğrula.
-3. Migration: `mcp_api_keys` tablosu. Admin endpoint: key create/list/revoke.
-4. `ApiKeyAuthenticator` + `IUserContext` scoped service.
-5. `search_products` tool — ilk sürüm trigram search (Faz 3a bitince pgvector).
-6. `get_product_history` tool — `product_history` tablosu (Faz 2 ✓ hazır).
-7. `get_failed_transfers` tool.
-8. `get_transfer_stats` tool.
-9. HTTP+SSE transport'u aynı tool'larla aç.
-10. `claude_desktop_config.example.json` repo'ya ekle, README güncelle.
+Tamamlandı:
+1. `MultiSiteIkas.McpServer` projesi sln'de, `ModelContextProtocol` NuGet.
+2. stdio host + `ping`, `search_products`, `get_product_history`, `get_failed_transfers`, `get_transfer_stats`.
+3. Migration `004_mcp_api_keys.sql` + `McpApiKey` entity/repo. Admin endpoint: `POST/GET/DELETE /api/mcp-keys`.
+4. `ApiKeyAuthenticator` (BCrypt + 60 sn `IMemoryCache`) + `UserContext` (AsyncLocal).
+5. `McpQueryService` — role-aware SQL (admin / supplier → source_company_id / merchant → product_transfers.target_company_id JOIN).
+6. `claude_desktop_config.example.json` + `MultiSiteIkas.McpServer/README.md`.
+
+Kalan:
+- **HTTP+SSE transport** — stdio tek client için. Uzak LLM client'ları için SSE ile aynı tool'ları aç.
+- **Resource endpoints** — `ikas://product/{sku}`, `ikas://company/{id}/summary` (opsiyonel).
+- **search_products** Faz 3a bitince pgvector'e geçecek; shape aynı kalır.
 
 ### ⏭ Faz 3a + 3b — Rag kütüphanesi + embedding job'ları
 
